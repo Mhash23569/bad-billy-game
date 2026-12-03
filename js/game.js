@@ -613,6 +613,10 @@ function drawTitle() {
   if (bw > 60) drawBilly(W * 0.5, titleBottom + space * 0.55, bw);
   button('TAP TO PLAY', W / 2, by, Math.min(W * 0.72, 340), bh, () => onTap(), { pulse: true });
   if (SAVE.found.length || SAVE.best) txt('Endings found ' + SAVE.found.length + '/5   ·   Best ' + SAVE.best, W / 2, by + bh * 0.85, fsz(3), { fill: '#fff', stroke: C.ink, lw: 3.5, bold: true, maxW: W * 0.9 });
+  // link to the second game
+  const ih = clamp(U * 8, 34, 48), im = clamp(U * 2, 8, 14);
+  button('PTOOEY! ▸', im + ih * 2, im + ih / 2, ih * 4, ih, () => { Voice.stop(); location.href = 'ptooey/'; }, { bg: '#ff9ec0', size: ih * 0.42 });
+  txt('NEW!', im + ih * 3.85, im + ih * 0.12, ih * 0.32, { comic: true, fill: C.yellow, stroke: C.ink, lw: 4, rot: 0.25 });
   audioButtons();
 }
 

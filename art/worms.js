@@ -56,6 +56,10 @@ function mouth(kind) {
   if (kind === 'gulp') return `<path d="M176,146 Q230,250 296,144 Q236,166 176,146 Z" fill="#5c1f4c" stroke="${WI}" stroke-width="5"/>
     ${[190, 206, 222, 238, 254, 270].map((x, i) => `<path d="M${x},${150 + Math.abs(i - 2.5) * -1} l7,14 l7,-13 Z" fill="#fff" stroke="${WI}" stroke-width="2.5"/>`).join('')}
     <g transform="translate(0,0)">${sneaker(210, 184, 100, 1, 0.55)}${sneaker(244, 186, 80, -1, 0.55)}</g>`;
+  if (kind === 'open') return `<path d="M180,140 Q230,250 296,138 Q236,160 180,140 Z" fill="#5c1f4c" stroke="${WI}" stroke-width="5"/>
+    ${[192, 208, 224, 240, 256, 272].map(x => `<path d="M${x},146 l7,13 l7,-12 Z" fill="#fff" stroke="${WI}" stroke-width="2.5"/>`).join('')}
+    <path d="M204,184 Q236,232 276,176 Q268,212 240,218 Q212,214 204,184 Z" fill="#ff7fa6" stroke="${WI}" stroke-width="4"/>
+    <path d="M238,192 L240,212" stroke="#e0567f" stroke-width="3"/>`;
   return `<path d="M204,150 Q226,186 254,148 Q230,160 204,150 Z" fill="#6a2858" stroke="${WI}" stroke-width="4"/>
     <path d="M222,155 Q228,174 238,154" fill="#ff8fb4"/>
     <rect x="214" y="150" width="9" height="11" rx="2" fill="#fff" stroke="${WI}" stroke-width="2.5"/>

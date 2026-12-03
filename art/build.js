@@ -21,6 +21,7 @@ const sprites = {
   shazza: [Wm.worm({ pose: 'ball', acc: 'hair' }), 1.2],
   mohawk: [Wm.worm({ pose: 'wave', acc: 'mohawk' }), 1.0],
   giant: [Wm.worm({ pose: 'wave', acc: 'none', mouth: 'gulp', eyes: 'happy' }), 2.0],
+  giant_open: [Wm.worm({ pose: 'wave', acc: 'none', mouth: 'open' }), 1.6],
   hotdog: [S.hotdog(), 1.0],
   island: [S.island(false), 1.3],
   island_small: [S.island(true), 0.8],
@@ -33,7 +34,7 @@ const sprites = {
   for (const [name, [svg, scale]] of Object.entries(sprites)) {
     fs.writeFileSync(path.join(__dirname, 'svg', name + '.svg'), svg);
     const png = await sharp(Buffer.from(svg), { density: 72 * scale }).png({ compressionLevel: 9 }).toBuffer();
-    const trimmed = name.startsWith('billy_') ? png : await sharp(png).trim({ background: { r: 0, g: 0, b: 0, alpha: 0 }, threshold: 1 }).png().toBuffer();
+    const trimmed = name.startsWith('billy_') || name === 'giant_open' ? png : await sharp(png).trim({ background: { r: 0, g: 0, b: 0, alpha: 0 }, threshold: 1 }).png().toBuffer();
     fs.writeFileSync(path.join(OUT, name + '.png'), trimmed);
     if (PREV) {
       const m = await sharp(trimmed).metadata();
