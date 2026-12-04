@@ -28,3 +28,10 @@ Billy flies around the garden: eat worms smaller than him, dodge the big toothy 
 - **Hazards:** big worms in holes, crawling big worms that stalk Billy, jumping worms, and the giant worm that bursts out of a rumbling hole.
 - **Goodies:** balloon worms (+300) and the Sausage Sizzle hot dog (everything edible for 6 seconds).
 - **Files:** `brekkie/brk-words.js` (lines), `brekkie/brk-game.js` (rules), `brekkie/brk-draw.js` (art, screens, input).
+
+## Game 4 — "Billy's Flying Brekkie" (`fly/`)
+Tap (or click / space) to flap. The outback scrolls past; little pink worms leap out of holes, so snatch them
+mid-air (gold worms are worth 5x, balloon worms +100, combos stack). Big Gazza, a dopey, friendly purple giant worm,
+rears up from big holes or dangles from gum branches. Fly through the gaps. If he catches Billy he gulps him,
+chews, then spits him out (3 lives; the last one ends with a burp). Hitting the ground just bounces you and loses the combo.
+Reuses Billy, the worm renderer and the music from `brekkie/`.
