@@ -18,3 +18,13 @@ The worms get revenge: drag back on the giant worm, aim, and let go to spit worm
 - **Trick shot:** knock Billy into the worm hole for a GULP (3 stars).
 - **Files:** `ptooey/levels.js` (8 levels), `ptooey/ptooey-words.js` (heckles), `ptooey/ptooey.js` (physics/rules), `ptooey/ptooey-draw.js` (art), `ptooey/ptooey-main.js` (screens/input).
 - Physics by [Matter.js](https://brm.io/matter-js/) (MIT), loaded from the jsDelivr CDN.
+
+## Game 3 — "Billy's Big Brekkie" (`brekkie/`)
+
+Billy flies around the garden: eat worms smaller than him, dodge the big toothy ones, grow, repeat.
+
+- **Controls:** drag anywhere (phone), mouse or arrow keys/WASD (computer).
+- **Growing:** eating fills Billy's tummy. A full tummy makes him bigger, and worms that were dangerous become snacks. Reach size 6 and fill up once more to finish the day; each new day has more and bigger worms.
+- **Hazards:** big worms in holes, crawling big worms that stalk Billy, jumping worms, and the giant worm that bursts out of a rumbling hole.
+- **Goodies:** balloon worms (+300) and the Sausage Sizzle hot dog (everything edible for 6 seconds).
+- **Files:** `brekkie/brk-words.js` (lines), `brekkie/brk-game.js` (rules), `brekkie/brk-draw.js` (art, screens, input).
