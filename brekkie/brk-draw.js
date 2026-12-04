@@ -101,6 +101,28 @@ function drawSlurp(s) {
   drawWormBody(w, pts, w.danger ? WPAL.danger : WPAL.pink);
   w.R = R0;
 }
+// Billy being sucked into a big worm's mouth (first half-second of getting gulped)
+function drawGulp() {
+  const g = R.gulp; if (!g || g.t >= 0.45) return;
+  const m = wormMouth(g.w), k = clamp((g.t - 0.12) / 0.33, 0, 1), e = k * k;
+  const x = lerp(g.bx, m.x, e), y = lerp(g.by, m.y, e), s = 1 - e * 0.8, j = g.t < 0.12 ? rnd(-1, 1) * U * 0.9 : 0;
+  // suction lines
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = Math.max(2, U * 0.4);
+  for (let i = 0; i < 5; i++) { const a = i * 1.26 + G.t * 9, r = g.bw * 0.5 * (1 - e); ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r * 1.3, y + Math.sin(a) * r * 1.3); ctx.lineTo(x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.8); ctx.stroke(); }
+  drawBillyP(x + j, y + j, g.bw * s, { face: g.face, rot: g.rot + e * 5 * g.face, scared: true, open: 0.7, flapPh: G.t * 45, look: { x: (m.x - x) * g.face, y: m.y - y } });
+}
+// spinning stars over a dizzy Billy
+function drawDizzy(w) {
+  if (!(B.dizzy > 0)) return;
+  const top = billyLocal(B.x, B.y, w, B.face, B.tilt, 30, -48);
+  ctx.globalAlpha = Math.min(1, B.dizzy * 2);
+  for (let i = 0; i < 3; i++) {
+    const a = G.t * 6 + i * 2.09, sx = top.x + Math.cos(a) * w * 0.18, sy = top.y + Math.sin(a) * w * 0.05, s = w * 0.05;
+    ctx.fillStyle = '#ffe14a'; ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
+    ctx.beginPath(); for (let k = 0; k < 10; k++) { const b = k * Math.PI / 5, r = k % 2 ? s * 0.45 : s; ctx.lineTo(sx + Math.cos(b) * r, sy + Math.sin(b) * r); } ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
 // a worm for the menus, standing with its bottom at y
 function demoWorm(x, bottom, len, o = {}) {
   const w = Object.assign({ type: 'pop', x, len, up: 1, wf: 3, ph: x * 0.01, lean: 0.15, shape: 'up', mood: 'happy', acc: 'none', dir: 1, layT: 1, cph: 0, lookAt: { x: x + 100, y: bottom - len } }, o);
@@ -212,7 +234,7 @@ function drawHowTo() {
   txt('HOW TO EAT BREKKIE', W / 2, y + h * 0.09, k * 0.06, { comic: true, fill: C.yellow, stroke: C.ink, lw: 7, maxW: w * 0.9 });
   const items = [
     ['wazza', 'YUM!', 'Little worms are brekkie. Fly into them!', C.green],
-    ['giant_open', 'RUN!', 'Big toothy worms eat BILLY. Dodge!', C.red],
+    ['giant_open', 'RUN!', 'Big red worms bite with their MOUTH. Bump a body and you just bounce!', C.red],
     ['hole', 'LOOK DOWN!', 'A rumbling hole means a GIANT worm is coming.', '#e0902a'],
   ];
   const cols = LAND ? 3 : 1, cw = (w * 0.92) / cols, ch = LAND ? h * 0.48 : h * 0.2;
@@ -271,11 +293,13 @@ function render() {
     holeLips(); drawFront();
     for (const w of R.worms) if (w.type === 'balloon' || w.type === 'hotdog') drawWormEntity(w);
     for (const s of R.slurps) drawSlurp(s);
+    if (R.gulp) drawGulp();
     if (!R.gulp && G.state !== 'over') {
       const blink = R.inv > 0 && Math.floor(G.t * 12) % 2 === 0;
       ctx.save(); if (blink) ctx.globalAlpha = 0.35;
-      drawBillyNow(B.x, B.y, billyW(R.k) * (1 + Math.sin(R.growT * 12) * R.growT * 0.25));
+      drawBillyNow(B.x, B.y, billyW(R.k) * (1 + Math.sin(R.growT * 12) * R.growT * 0.25), B.dizzy > 0 ? { scared: true, open: 0.2 } : {});
       ctx.restore();
+      drawDizzy(billyW(R.k));
     }
   } else { holeLips(); drawFront(); }
   for (const f of G.fx) {

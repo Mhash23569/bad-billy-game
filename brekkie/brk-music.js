@@ -91,4 +91,10 @@ Object.assign(SFX, {
   },
   gulp2: () => { tone(420, 0.18, 'sine', 0.35, -300); tone(160, 0.14, 'sine', 0.2, -60, 0.08); },
   whoosh: () => { if (AUD.ctx) noiseHit(AUD.ctx.currentTime, 0.25, 700, 0.7, 0.35); },
+  // the worm's big wet CHOMP on Billy
+  wormChomp: () => { const A = AUD.ctx; if (!A) return; noiseHit(A.currentTime, 0.14, 900, 0.9, 0.9); tone(120, 0.3, 'square', 0.18, -60); tone(70, 0.4, 'sine', 0.4, -30, 0.02); },
+  // Billy going "mmph! mmph!" inside the worm
+  mmph: () => { const f = rnd(260, 380); tone(f, 0.09, 'square', 0.05, -40); tone(f * 1.2, 0.08, 'square', 0.04, -60, 0.1); },
+  burp: () => { tone(95, 0.7, 'sawtooth', 0.14, -35); tone(140, 0.5, 'square', 0.05, -60, 0.05); },
+  bonk: () => { tone(520, 0.12, 'sine', 0.2, -260); tone(260, 0.1, 'triangle', 0.1, 180, 0.04); },
 });

@@ -72,6 +72,12 @@ function wormGeom(w) {
   w.head = { x: b.x + Math.cos(w.ang) * w.R * 0.25, y: b.y + Math.sin(w.ang) * w.R * 0.25 };
 }
 
+// where the mouth is (Billy gets sucked in here)
+function wormMouth(w) {
+  const h = w.head, R = w.R * 1.25 * (w.puff || 1), tgt = w.lookAt || B, sx = w.shape === 'crawl' ? w.dir : (Math.sign(tgt.x - h.x) || 1);
+  return { x: h.x + sx * R * 0.45, y: h.y + R * 0.3, sx };
+}
+
 // ----- drawing -----
 function tubePass(w, pts, widthK, color, ox = 0, oy = 0, from = 0, to = WN - 1, extra = 0) {
   ctx.strokeStyle = color;
@@ -100,7 +106,7 @@ function drawWormBody(w, pts, pal) {
   ctx.globalAlpha = 0.75; tubePass(w, pts, 0.22, pal.hi, -0.42, -0.5, 1, WN - 2); ctx.globalAlpha = 1;
 }
 function drawWormHead(w, pal) {
-  const h = w.head, R = w.R * 1.25, olw = Math.max(2, w.R * 0.26);
+  const h = w.head, R = w.R * 1.25 * (w.puff || 1), olw = Math.max(2, w.R * 0.26);
   const tgt = w.lookAt || B, sx = w.shape === 'crawl' ? w.dir : (Math.sign(tgt.x - h.x) || 1);
   const g = ctx.createRadialGradient(h.x - R * 0.4, h.y - R * 0.45, R * 0.1, h.x, h.y, R * 1.05);
   g.addColorStop(0, pal.head[0]); g.addColorStop(0.55, pal.head[1]); g.addColorStop(1, pal.head[2]);
@@ -108,7 +114,7 @@ function drawWormHead(w, pal) {
   ctx.beginPath(); ctx.arc(h.x, h.y, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   // cheek
   ctx.fillStyle = 'rgba(255,90,140,0.35)'; ctx.beginPath(); ctx.ellipse(h.x + sx * R * 0.45, h.y + R * 0.15, R * 0.22, R * 0.14, 0, 0, Math.PI * 2); ctx.fill();
-  const mood = w.mood, er = R * (mood === 'angry' ? 0.4 : 0.48);
+  const mood = w.mood, er = R * (mood === 'angry' ? 0.4 : mood === 'gape' ? 0.52 : mood === 'chew' ? 0.42 : 0.48);
   const eyes = [{ x: h.x + sx * R * 0.08 - R * 0.4, y: h.y - R * 0.62 }, { x: h.x + sx * R * 0.08 + R * 0.42, y: h.y - R * 0.7 }];
   const blink = (G.t + w.ph * 3) % 3.4 < 0.12 && mood !== 'dead';
   for (const e of eyes) {
@@ -118,15 +124,21 @@ function drawWormHead(w, pal) {
       ctx.lineWidth = olw; ctx.beginPath(); ctx.moveTo(e.x - er * 0.5, e.y - er * 0.5); ctx.lineTo(e.x + er * 0.5, e.y + er * 0.5); ctx.moveTo(e.x + er * 0.5, e.y - er * 0.5); ctx.lineTo(e.x - er * 0.5, e.y + er * 0.5); ctx.stroke();
       continue;
     }
+    if (mood === 'chew' || mood === 'yuck') { // ^ ^ blissed out, or > < disgusted
+      ctx.lineWidth = olw * 1.2; ctx.beginPath();
+      if (mood === 'chew') ctx.arc(e.x, e.y + er * 0.35, er * 0.6, Math.PI * 1.15, Math.PI * 1.85);
+      else { ctx.moveTo(e.x - er * 0.5, e.y - er * 0.4); ctx.lineTo(e.x + er * 0.3, e.y); ctx.lineTo(e.x - er * 0.5, e.y + er * 0.4); }
+      ctx.stroke(); continue;
+    }
     if (blink) { ctx.fillStyle = pal.head[1]; ctx.beginPath(); ctx.ellipse(e.x, e.y, er * 1.05, er * 1.15, 0, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.moveTo(e.x - er, e.y); ctx.lineTo(e.x + er, e.y); ctx.stroke(); continue; }
-    const dx = tgt.x - e.x, dy = tgt.y - e.y, dl = Math.hypot(dx, dy) || 1, pr = er * (mood === 'scared' ? 0.26 : mood === 'angry' ? 0.5 : 0.46);
+    const dx = tgt.x - e.x, dy = tgt.y - e.y, dl = Math.hypot(dx, dy) || 1, pr = er * (mood === 'scared' || mood === 'gape' ? 0.26 : mood === 'angry' ? 0.5 : 0.46);
     const px = e.x + dx / dl * er * 0.42, py = e.y + dy / dl * er * 0.45;
     ctx.fillStyle = '#2a1420'; ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px - pr * 0.35, py - pr * 0.4, pr * 0.35, 0, Math.PI * 2); ctx.fill();
   }
   // brows
   ctx.strokeStyle = pal.ol; ctx.lineWidth = olw * 1.3; ctx.lineCap = 'round';
-  if (mood === 'angry') for (const [i, e] of eyes.entries()) { const toC = i === 0 ? 1 : -1; ctx.beginPath(); ctx.moveTo(e.x - toC * er * 1.0, e.y - er * 1.45); ctx.lineTo(e.x + toC * er * 0.6, e.y - er * 0.95); ctx.stroke(); }
+  if (mood === 'angry' || mood === 'gape') for (const [i, e] of eyes.entries()) { const toC = i === 0 ? 1 : -1; ctx.beginPath(); ctx.moveTo(e.x - toC * er * 1.0, e.y - er * 1.45); ctx.lineTo(e.x + toC * er * 0.6, e.y - er * 0.95); ctx.stroke(); }
   if (mood === 'scared') for (const [i, e] of eyes.entries()) { const toC = i === 0 ? 1 : -1; ctx.beginPath(); ctx.moveTo(e.x - toC * er * 0.8, e.y - er * 1.15); ctx.lineTo(e.x + toC * er * 0.5, e.y - er * 1.55); ctx.stroke(); }
   // mouth
   const mx = h.x + sx * R * (mood === 'angry' ? 0.42 : 0.5), my = h.y + R * (mood === 'angry' ? 0.3 : 0.22);
@@ -137,8 +149,31 @@ function drawWormHead(w, pal) {
     ctx.fillStyle = '#ff7fa6'; ctx.beginPath(); ctx.ellipse(mx + sx * mw * 0.1, my + mh * 0.85, mw * 0.55, mh * 0.35, 0, Math.PI, 0); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.lineWidth = Math.max(1, olw * 0.5);
     for (let k = -2; k <= 2; k++) { const tx = mx + k * mw * 0.36, ty = my + mh * 0.3 - mh * 0.92 * Math.sqrt(1 - (k * 0.36) ** 2); ctx.beginPath(); ctx.moveTo(tx - mw * 0.14, ty); ctx.lineTo(tx, ty + mh * 0.5); ctx.lineTo(tx + mw * 0.14, ty); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-  } else if (mood === 'chew') {
-    sneaker(mx + sx * R * 0.35, my, R * 1.6, sx);
+  } else if (mood === 'gape') { // HUGE open mouth: Billy is going in
+    const mw = R * 1.05, mh = R * 0.95;
+    ctx.fillStyle = '#2a0614'; ctx.beginPath(); ctx.ellipse(mx, my + mh * 0.25, mw, mh, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff7fa6'; ctx.beginPath(); ctx.ellipse(mx, my + mh * 0.95, mw * 0.6, mh * 0.3, 0, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.lineWidth = Math.max(1, olw * 0.5);
+    for (let k = -2; k <= 2; k++) for (const d of [-1, 1]) {
+      const tx = mx + k * mw * 0.34, ty = my + mh * 0.25 + d * mh * 0.95 * Math.sqrt(1 - (k * 0.34) ** 2);
+      ctx.beginPath(); ctx.moveTo(tx - mw * 0.13, ty); ctx.lineTo(tx, ty - d * mh * 0.32); ctx.lineTo(tx + mw * 0.13, ty); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  } else if (mood === 'chew') { // chomping, with Billy's sneakers kicking out the side
+    const c = Math.abs(Math.sin(G.t * 14)), kick = Math.sin(G.t * 22);
+    if (w.kick) {
+      ctx.strokeStyle = '#d9902a'; ctx.lineWidth = Math.max(2, R * 0.1);
+      const lx = mx + sx * R * 0.2, k2 = Math.sin(G.t * 22 + 1.7);
+      ctx.beginPath(); ctx.moveTo(lx, my - R * 0.02); ctx.lineTo(lx + sx * R * 0.42, my - R * 0.2 + kick * R * 0.16); ctx.moveTo(lx, my + R * 0.1); ctx.lineTo(lx + sx * R * 0.45, my + R * 0.3 + k2 * R * 0.16); ctx.stroke();
+      ctx.strokeStyle = C.ink;
+      sneaker(lx + sx * R * 0.5, my - R * 0.24 + kick * R * 0.16, R * 0.62, sx); sneaker(lx + sx * R * 0.53, my + R * 0.27 + k2 * R * 0.16, R * 0.62, sx);
+      ctx.strokeStyle = pal.ol;
+    }
+    ctx.fillStyle = '#3d0a1f'; ctx.lineWidth = olw;
+    ctx.beginPath(); ctx.ellipse(mx, my + R * 0.05, R * 0.42, R * (0.06 + c * 0.16), 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (mood === 'yuck') { // tongue out, bleurgh
+    ctx.fillStyle = '#3d0a1f'; ctx.beginPath(); ctx.ellipse(mx, my + R * 0.05, R * 0.4, R * 0.22, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff7fa6'; ctx.beginPath(); ctx.ellipse(mx + sx * R * 0.1, my + R * 0.32, R * 0.2, R * 0.3 + Math.sin(G.t * 10) * R * 0.05, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(120,200,60,0.45)'; ctx.beginPath(); ctx.arc(h.x, h.y + R * 0.1, R * 0.85, 0, Math.PI); ctx.fill();
   } else if (mood === 'scared' || mood === 'dead') {
     ctx.fillStyle = '#3d0a1f'; ctx.beginPath(); ctx.ellipse(mx, my + R * 0.05, R * 0.2, R * 0.28, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     if (mood === 'scared') { // sweat drop
@@ -150,7 +185,7 @@ function drawWormHead(w, pal) {
     ctx.beginPath(); ctx.arc(mx, my - R * 0.1, R * 0.32, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
   }
   // accessories (little worms only)
-  if (mood !== 'angry' && mood !== 'chew') {
+  if (mood !== 'angry' && mood !== 'chew' && mood !== 'gape' && mood !== 'yuck') {
     const top = { x: h.x, y: h.y - R * 0.95 };
     if (w.acc === 'cap') {
       ctx.fillStyle = '#3f9a4a'; ctx.strokeStyle = pal.ol; ctx.lineWidth = olw * 0.8;
@@ -180,6 +215,15 @@ function sneaker(x, y, s, dir) {
 function drawWorm(w) {
   const pal = w.danger ? WPAL.danger : WPAL.pink;
   drawWormBody(w, w.pts, pal);
+  if (w.bulge != null && w.bulge >= 0 && w.bulge <= 1) { // a Billy-shaped lump going down
+    const f = (WN - 1) * (1 - w.bulge), i = Math.floor(f), j = Math.min(WN - 1, i + 1), q = f - i;
+    const p = { x: lerp(w.pts[i].x, w.pts[j].x, q), y: lerp(w.pts[i].y, w.pts[j].y, q) }, r = radAt(w, i) * 1.65;
+    const g = ctx.createRadialGradient(p.x - r * 0.35, p.y - r * 0.35, r * 0.1, p.x, p.y, r);
+    g.addColorStop(0, pal.hi); g.addColorStop(0.5, pal.mid); g.addColorStop(1, pal.base);
+    ctx.fillStyle = g; ctx.strokeStyle = pal.ol; ctx.lineWidth = Math.max(2, w.R * 0.26);
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * 0.9, w.ang, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,216,58,0.35)'; ctx.beginPath(); ctx.arc(p.x, p.y, r * 0.55, 0, Math.PI * 2); ctx.fill();
+  }
   drawWormHead(w, pal);
 }
 function wormShadow(w) {
