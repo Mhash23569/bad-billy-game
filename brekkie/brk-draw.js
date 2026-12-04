@@ -61,65 +61,84 @@ function holeLips() {
 // ---------- worms ----------
 function dangerGlow(x, y, r) {
   const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, 'rgba(255,60,60,' + (0.35 + Math.sin(G.t * 8) * 0.1) + ')'); g.addColorStop(1, 'rgba(255,60,60,0)');
+  g.addColorStop(0, 'rgba(255,50,70,' + (0.32 + Math.sin(G.t * 8) * 0.1) + ')'); g.addColorStop(1, 'rgba(255,50,70,0)');
   ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
 }
-function wormSprite(w) {
-  if (w.state === 'chew') return 'giant';
-  if (!edible(w)) return 'giant_open';
-  const near = Math.abs(B.x - w.x) < billyW(R.k) * 1.4 && Math.abs(B.y - (w.y || GYs)) < H * 0.4;
-  return near || sizzling() || w.look ? 'wazza_scared' : w.spr;
-}
-function drawGroundWorm(w) {
-  const name = wormSprite(w), danger = name === 'giant_open' || name === 'giant';
-  const h = w.h * (danger ? 1.22 : 1), bottom = GYs + h * 0.04 + (1 - w.up) * h;
-  const bob = w.type === 'crawl' && w.state === 'idle' ? Math.abs(Math.sin(G.t * 10 + w.x)) * U * 1.2 : 0;
-  if (danger && w.up > 0.3) dangerGlow(w.x, bottom - h * 0.75, h * 0.6);
-  const sway = w.state === 'idle' ? Math.sin(G.t * 3 + w.x) * 0.05 : 0;
-  imgH(name, w.x, bottom - bob, h, { flip: danger ? B.x < w.x : w.dir < 0, rot: (w.rot || 0) + sway + (w.state === 'chew' ? Math.sin(w.t * 20) * 0.06 : 0) });
-}
-function drawLunge(w) {
-  if (w.state === 'warn') return;
-  const h = w.len * 1.15, bottom = GYs + h * 0.04 + (1 - w.up) * h;
-  dangerGlow(w.x, bottom - h * 0.8, h * 0.45);
-  imgH(w.state === 'chew' ? 'giant' : 'giant_open', w.x, bottom, h, { flip: B.x < w.x, rot: w.state === 'hold' ? Math.sin(w.t * 9) * 0.05 : 0 });
-}
-function drawFloater(w) {
-  if (w.type === 'hotdog') {
-    const s = w.h;
-    ctx.save(); ctx.globalAlpha = 0.5 + Math.sin(G.t * 10) * 0.2; ctx.fillStyle = '#fff2a0'; ctx.beginPath(); ctx.arc(w.x, w.y, s * 0.7, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-    img('hotdog', w.x, w.y, s * 1.3, { rot: Math.sin(G.t * 4) * 0.2 });
-    txt('SIZZLE!', w.x, w.y - s * 0.75, U * 2.6, { comic: true, fill: '#ff8a3c', stroke: C.ink, lw: U * 0.7 });
-    return;
+function drawWormEntity(w) {
+  if (w.type === 'hotdog') return drawSnag(w);
+  if ((w.type === 'lunge' && w.state === 'warn') || !w.pts) return;
+  if (w.danger && w.head.y < GYs) dangerGlow(w.head.x, w.head.y, w.R * 5);
+  if (w.type === 'balloon') {
+    const br = Math.max(U * 4.5, w.R * 2.4), bx = w.head.x + Math.sin(G.t * 2) * U, by = w.head.y - w.R * 1.4 - br * 1.6;
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(bx, by + br); ctx.quadraticCurveTo(bx + Math.sin(G.t * 3) * U, (by + br + w.head.y) / 2, w.head.x, w.head.y - w.R); ctx.stroke();
+    const bg = ctx.createRadialGradient(bx - br * 0.35, by - br * 0.4, br * 0.1, bx, by, br * 1.1);
+    const col = ['#ff6b8a', '#6fb8e8', '#ffd83a'][w.col || 0];
+    bg.addColorStop(0, '#fff'); bg.addColorStop(0.25, col); bg.addColorStop(1, col);
+    ctx.fillStyle = bg; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(bx, by, br * 0.86, br, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(bx - br * 0.15, by + br); ctx.lineTo(bx + br * 0.15, by + br); ctx.lineTo(bx, by + br * 0.88); ctx.fill();
   }
-  const br = U * 4.5, by = w.y - w.h * 0.55;
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(w.x, by + br); ctx.quadraticCurveTo(w.x + Math.sin(G.t * 3) * U, by + br * 2, w.x, w.y - w.h * 0.25); ctx.stroke();
-  ctx.fillStyle = ['#ff6b8a', '#6fb8e8', '#ffd83a'][Math.floor(w.y0) % 3]; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.ellipse(w.x, by, br * 0.85, br, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.ellipse(w.x - br * 0.3, by - br * 0.35, br * 0.2, br * 0.3, -0.4, 0, Math.PI * 2); ctx.fill();
-  imgH('wazza_scared', w.x, w.y + w.h * 0.4, w.h * 0.75, { rot: Math.sin(G.t * 3) * 0.12 });
+  drawWorm(w);
 }
-function drawJumper(w) {
-  const name = wormSprite(w), danger = name !== 'wazza_scared' && !SPR.includes(name);
-  const h = w.h * (danger ? 1.2 : 1);
-  if (danger) dangerGlow(w.x, w.y, h * 0.6);
-  ctx.save(); ctx.translate(w.x, w.y); ctx.rotate(w.rot || 0);
-  imgH(name, 0, h / 2, h, { flip: w.vx < 0 });
+function drawSnag(w) {
+  const s = w.len, x = w.x, y = w.y;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(G.t * 4) * 0.15);
+  ctx.globalAlpha = 0.45 + Math.sin(G.t * 10) * 0.15; ctx.fillStyle = '#fff2a0'; ctx.beginPath(); ctx.arc(0, 0, s * 0.85, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.strokeStyle = C.ink; ctx.lineWidth = Math.max(2, s * 0.05);
+  const bun = ctx.createLinearGradient(0, -s * 0.3, 0, s * 0.4); bun.addColorStop(0, '#f7cf86'); bun.addColorStop(1, '#c98a3a');
+  ctx.fillStyle = bun; ctx.beginPath(); ctx.ellipse(0, s * 0.12, s * 0.62, s * 0.26, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  const sg = ctx.createLinearGradient(0, -s * 0.2, 0, s * 0.15); sg.addColorStop(0, '#e0614a'); sg.addColorStop(1, '#9c2f20');
+  ctx.fillStyle = sg; ctx.beginPath(); rr(-s * 0.72, -s * 0.16, s * 1.44, s * 0.3, s * 0.15); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = s * 0.04; ctx.beginPath(); ctx.moveTo(-s * 0.5, -s * 0.08); ctx.lineTo(s * 0.4, -s * 0.08); ctx.stroke();
+  ctx.strokeStyle = '#ffd400'; ctx.lineWidth = s * 0.06; ctx.beginPath();
+  for (let i = 0; i <= 8; i++) ctx.lineTo(-s * 0.5 + i * s * 0.125, -s * 0.02 + (i % 2 ? -1 : 1) * s * 0.06); ctx.stroke();
   ctx.restore();
+  txt('SIZZLE!', x, y - s * 0.75, U * 2.8, { comic: true, fill: '#ff8a3c', stroke: C.ink, lw: U * 0.7 });
+}
+function drawSlurp(s) {
+  const bp = beakPoint(), k = clamp(s.t / 0.3, 0, 1), w = s.w;
+  const pts = s.pts.map((p, i) => { const q = clamp(k * 1.7 - (WN - 1 - i) / (WN - 1) * 0.7, 0, 1), e = q * q; return { x: lerp(p.x, bp.x, e), y: lerp(p.y, bp.y, e) + Math.sin(i * 1.3 + G.t * 40) * w.R * 0.25 * (1 - e) }; });
+  const R0 = w.R; w.R = R0 * (1 - k * 0.35);
+  drawWormBody(w, pts, w.danger ? WPAL.danger : WPAL.pink);
+  w.R = R0;
+}
+// a worm for the menus, standing with its bottom at y
+function demoWorm(x, bottom, len, o = {}) {
+  const w = Object.assign({ type: 'pop', x, len, up: 1, wf: 3, ph: x * 0.01, lean: 0.15, shape: 'up', mood: 'happy', acc: 'none', dir: 1, layT: 1, cph: 0, lookAt: { x: x + 100, y: bottom - len } }, o);
+  wormGeom(w);
+  const dy = bottom - GYs - w.R;
+  w.pts = w.pts.map(p => ({ x: p.x, y: p.y + dy })); w.head = { x: w.head.x, y: w.head.y + dy };
+  drawWorm(w);
 }
 
 // ---------- Billy ----------
-function drawBilly(x, y, w, o = {}) {
-  const s = w / 660, flap = Math.sin(G.t * (o.fast ? 18 : 11));
-  const wing = (name, px, py, ang) => { const i = IMG[name]; if (!i) return; ctx.save(); ctx.translate(px, py); ctx.rotate(ang); ctx.drawImage(i, -360, -330, 440, 400); ctx.restore(); };
-  ctx.save(); ctx.translate(x, y); ctx.rotate(o.rot || 0); ctx.scale((o.face || 1) * s, s);
-  if (o.chomp) ctx.scale(1 + o.chomp * 0.6, 1 - o.chomp * 0.3);
-  ctx.translate(-330, -220);
-  if (o.glow) { ctx.fillStyle = 'rgba(255,150,60,' + (0.3 + Math.sin(G.t * 12) * 0.15) + ')'; ctx.beginPath(); ctx.arc(330, 220, 260, 0, Math.PI * 2); ctx.fill(); }
-  wing('billy_wing_back', 350, 168, flap * 0.45 - 0.15);
-  if (IMG.billy_side) ctx.drawImage(IMG.billy_side, 0, 0, 660, 440);
-  wing('billy_wing', 312, 186, flap * 0.5);
-  ctx.restore();
+function drawBillyNow(x, y, w, extra = {}) {
+  const st = Math.min(0.1, Math.hypot(B.vx, B.vy) / (U * 120) * 0.1);
+  drawBillyP(x, y, w, Object.assign({ face: B.face, rot: B.tilt, open: B.open, excited: B.excited, scared: B.scared, blink: B.blinkT < 0, look: B.look,
+    gulp: B.gulp, belly: B.belly, flapPh: B.flapPh, sx: 1 + B.sq * 0.2 + st, sy: 1 - B.sq * 0.15 - st * 0.6, glow: sizzling() }, extra));
+}
+function billyShadow(w) {
+  const k = clamp(1 - (GYs - B.y) / GYs, 0.25, 1);
+  ctx.fillStyle = 'rgba(60,25,10,' + 0.25 * k + ')'; ctx.beginPath(); ctx.ellipse(B.x, GYs + U * 0.5, w * 0.32 * k, w * 0.05 * k + 2, 0, 0, Math.PI * 2); ctx.fill();
+}
+// swaying grass and flowers in front of everything on the ground
+const FLOWERS = Array.from({ length: 14 }, (_, i) => ({ x: (i * 0.0731 + 0.02) % 1, c: ['#fff', '#ffd83a', '#ff9ec0', '#b9a2ff'][i % 4], s: rnd(0.8, 1.3) }));
+function drawFront() {
+  const wind = G.t * 2;
+  ctx.strokeStyle = '#4f9a32'; ctx.lineWidth = Math.max(1.5, U * 0.35); ctx.lineCap = 'round';
+  const step = U * 1.6;
+  for (let x = 0; x < W; x += step) {
+    if (HOLES.some(h => Math.abs(h.x - x) < holeR() * 0.9)) continue;
+    const hgt = U * (1.6 + ((x * 7.3) % 1.4)), sway = Math.sin(wind + x * 0.05) * U * 0.6;
+    ctx.beginPath(); ctx.moveTo(x, GYs + U * 0.8); ctx.quadraticCurveTo(x + sway * 0.4, GYs - hgt * 0.4, x + sway, GYs - hgt); ctx.stroke();
+  }
+  for (const f of FLOWERS) {
+    const x = f.x * W; if (HOLES.some(h => Math.abs(h.x - x) < holeR() * 1.2)) continue;
+    const s = U * 1.1 * f.s, sway = Math.sin(wind * 0.8 + x) * U * 0.5, top = GYs - U * 3.2 * f.s;
+    ctx.strokeStyle = '#4f9a32'; ctx.lineWidth = Math.max(1.5, U * 0.3); ctx.beginPath(); ctx.moveTo(x, GYs + U * 0.5); ctx.quadraticCurveTo(x, top + U, x + sway, top); ctx.stroke();
+    ctx.fillStyle = f.c; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5;
+    for (let p = 0; p < 5; p++) { const a = p * Math.PI * 0.4 + G.t * 0.3; ctx.beginPath(); ctx.arc(x + sway + Math.cos(a) * s, top + Math.sin(a) * s, s * 0.7, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    ctx.fillStyle = '#f2a23a'; ctx.beginPath(); ctx.arc(x + sway, top, s * 0.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
 }
 
 // ---------- HUD & screens ----------
@@ -144,19 +163,20 @@ function drawHUD() {
   const used = audioButtons();
   const s = clamp(U * 8, 34, 48);
   roundIcon(W - used - s - m * 0.6, m, s, () => { for (const [x, y] of [[-6, -6], [6, -6], [-6, 6], [6, 6]]) { rr(x - 4.5, y - 4.5, 9, 9, 2); ctx.fill(); } }, () => { Voice.stop(); setState('title'); });
-  txt(R.score.toLocaleString(), m + 2, m + fs * 0.75, fs * 1.5, { comic: true, align: 'left', fill: C.yellow, stroke: C.ink, lw: 7 });
+  txt(Math.round(R.shown).toLocaleString(), m + 2, m + fs * 0.75, fs * 1.5 * (1 + (R.score - R.shown > 1 ? 0.12 : 0)), { comic: true, align: 'left', fill: C.yellow, stroke: C.ink, lw: 7 });
   // tummy / growth bar
   const bw = Math.min(W * 0.36, U * 40, 300), bh = clamp(U * 3.2, 14, 22), by = m + fs * 1.7;
   txt('SIZE ' + R.k + (R.k === MAXK ? ' (MAX)' : ''), m + 2, by + bh / 2, fs * 0.75, { comic: true, align: 'left', fill: '#fff', stroke: C.ink, lw: 4 });
   ctx.font = fontStr(fs * 0.75, { comic: true }); const lx = m + 2 + ctx.measureText('SIZE 6 (MAX)').width * (R.k === MAXK ? 1 : 0.5) + fs * 0.6;
   ctx.fillStyle = '#fff'; rr(lx, by, bw, bh, bh / 2); ctx.fill();
   const t = clamp(R.tummy / R.need, 0, 1);
+  if (R.tummyPulse > 0) { ctx.fillStyle = 'rgba(255,255,255,' + R.tummyPulse + ')'; rr(lx - 4, by - 4, bw + 8, bh + 8, bh); ctx.fill(); }
   if (t > 0.01) { ctx.fillStyle = sizzling() ? '#ff8a3c' : C.green; rr(lx, by, bw * t, bh, bh / 2); ctx.fill(); }
   ctx.lineWidth = 2.5; ctx.strokeStyle = C.ink; rr(lx, by, bw, bh, bh / 2); ctx.stroke();
   txt(R.k === MAXK ? 'FULL TUMMY = DAY DONE' : 'TUMMY → GROW', lx + bw / 2, by + bh / 2 + 1, bh * 0.6, { bold: true, maxW: bw * 0.9 });
   // lives (Billy heads)
   const ly = by + bh + fs * 0.9, lr = fs * 0.75;
-  for (let i = 0; i < 3; i++) { ctx.save(); if (i >= R.lives) ctx.globalAlpha = 0.25; img('billy_front', m + lr + i * lr * 2.1, ly, lr * 2.4); ctx.restore(); }
+  for (let i = 0; i < 3; i++) { ctx.save(); if (i >= R.lives) ctx.globalAlpha = 0.25; drawBillyP(m + lr * 1.2 + i * lr * 2.6, ly, lr * 3, { flapPh: G.t * 6 + i }); ctx.restore(); }
   // day + combo
   const dx = W / 2;
   if (LAND || W > 500) txt(DAY_NAMES[R.day % 7].toUpperCase(), dx, m + fs * 0.7, fs * 0.9, { comic: true, fill: '#fff', stroke: C.ink, lw: 4 });
@@ -177,7 +197,7 @@ function drawTitle() {
   txt("BILLY'S", W / 2, ty, big * 0.7, { comic: true, fill: C.yellow, stroke: C.ink, lw: big * 0.14, rot: -0.04 });
   txt('BIG BREKKIE', W / 2, ty + big * 0.8, big, { comic: true, fill: C.yellow, stroke: C.ink, lw: big * 0.18, rot: 0.02, sc: 1 + Math.sin(G.t * 3) * 0.02, maxW: W * 0.92 });
   txt('Eat the little worms. Dodge the BIG ones!', W / 2, ty + big * 1.55, fsz(3.6), { comic: true, fill: '#fff', stroke: C.purple, lw: 6, maxW: W * 0.92 });
-  drawBilly(B.x, B.y, billyW(3), { face: B.face });
+  billyShadow(billyW(3) * 1.3); drawBillyNow(B.x, B.y, billyW(3) * 1.3, { glow: false });
   const bw = Math.min(W * 0.7, 380), bh = clamp(U * 12, 50, 78);
   button('PLAY', W / 2, Math.min(GYs + (H - GYs) / 2, H - bh * 0.7), bw, bh, () => { if (seenHowTo()) newRun(); else setState('howto'); }, { pulse: true, sub: 'Best: ' + best.toLocaleString() });
   const s = clamp(U * 8, 34, 48), m = clamp(U * 2, 8, 14);
@@ -202,7 +222,8 @@ function drawHowTo() {
     if (pic === 'hole') {
       ctx.fillStyle = '#4a2a18'; ctx.beginPath(); ctx.ellipse(cx, cy + ih * 0.3, ih * 0.4, ih * 0.12, 0, 0, Math.PI * 2); ctx.fill();
       txt('!', cx, cy - ih * 0.1, ih * 0.6, { comic: true, fill: C.red, stroke: '#fff', lw: 6 });
-    } else imgH(pic, cx, cy + ih * 0.45, ih * (pic === 'giant_open' ? 1.15 : 0.9));
+    } else if (pic === 'wazza') demoWorm(cx, cy + ih * 0.45, ih * 0.8, { acc: 'cap' });
+    else demoWorm(cx, cy + ih * 0.45, ih * 0.95, { danger: true, mood: 'angry', lean: -0.2 });
     const tx = LAND ? cx : x + w * 0.38, ty = LAND ? cy + ih * 0.75 : cy - ch * 0.18, tw = LAND ? cw * 0.9 : w * 0.58;
     txt(head, tx, ty, k * 0.045, { comic: true, fill: col, stroke: C.ink, lw: 5, align: LAND ? 'center' : 'left', maxW: tw });
     wrap(body, tw, k * 0.028).forEach((l, j) => txt(l, tx, ty + k * 0.045 + j * k * 0.034, k * 0.028, { bold: true, align: LAND ? 'center' : 'left' }));
@@ -214,7 +235,7 @@ function drawDayEnd() {
   const w = Math.min(W * 0.92, 560), h = Math.min(H * 0.86, 400), { x, y } = card(w, h), k = Math.min(w, h * 1.3);
   txt(DAY_NAMES[R.day % 7].toUpperCase() + ' DONE!', W / 2, y + h * 0.14, k * 0.075, { comic: true, fill: C.green, stroke: C.ink, lw: 8, maxW: w * 0.9 });
   wrap(R.dayLine, w * 0.85, k * 0.04).slice(0, 2).forEach((l, i) => txt(l, W / 2, y + h * 0.28 + i * k * 0.05, k * 0.04, { bold: true }));
-  img('billy_front', W / 2, y + h * 0.53, h * 0.32);
+  drawBillyP(W / 2, y + h * 0.52, h * 0.42, { belly: 1, blink: true, flapPh: G.t * 5 });
   txt('SCORE ' + R.score.toLocaleString(), W / 2, y + h * 0.72, k * 0.055, { comic: true, fill: C.purple });
   button('NEXT DAY ▸', W / 2, y + h * 0.87, Math.min(w * 0.6, 300), Math.min(h * 0.15, 64), nextDay, { pulse: true, sub: 'More worms. Bigger worms.' });
   ctx.restore();
@@ -222,8 +243,8 @@ function drawDayEnd() {
 function drawOver() {
   const w = Math.min(W * 0.92, 560), h = Math.min(H * 0.9, 440), { x, y } = card(w, h), k = Math.min(w, h * 1.3);
   txt('GULPED!', W / 2, y + h * 0.13, k * 0.1, { comic: true, fill: C.red, stroke: C.ink, lw: 9 });
-  wrap(R.overLine, w * 0.85, k * 0.038).slice(0, 2).forEach((l, i) => txt(l, W / 2, y + h * 0.27 + i * k * 0.048, k * 0.038, { bold: true }));
-  imgH('giant', W / 2, y + h * 0.62, h * 0.26);
+  wrap(R.overLine, w * 0.85, k * 0.038).slice(0, 2).forEach((l, i) => txt(l, W / 2, y + h * 0.25 + i * k * 0.048, k * 0.038, { bold: true }));
+  demoWorm(W / 2, y + h * 0.63, h * 0.19, { danger: true, mood: 'chew' });
   txt('SCORE ' + R.score.toLocaleString(), W / 2, y + h * 0.68, k * 0.06, { comic: true, fill: C.purple });
   txt(R.newBest ? 'NEW BEST!' : 'Best: ' + best.toLocaleString(), W / 2, y + h * 0.76, k * 0.035, { comic: true, fill: R.newBest ? '#ff8a3c' : C.ink });
   txt('Worms eaten: ' + R.eaten + '   •   Days: ' + (R.day + 1) + '   •   Biggest: size ' + R.biggest, W / 2, y + h * 0.82, k * 0.028, { bold: true, maxW: w * 0.9 });
@@ -242,25 +263,31 @@ function render() {
   drawBack();
   drawHoles();
   if (R && G.state !== 'title') {
-    ctx.save(); ctx.beginPath(); ctx.rect(-50, -50, W + 100, GYs + U * 0.6 + 50); ctx.clip();
-    for (const w of R.worms) if (w.type === 'pop' || w.type === 'crawl') drawGroundWorm(w); else if (w.type === 'lunge') drawLunge(w);
+    for (const w of R.worms) wormShadow(w);
+    if (!R.gulp && G.state !== 'over') billyShadow(billyW(R.k));
+    ctx.save(); ctx.beginPath(); ctx.rect(-50, -H, W + 100, GYs + U * 0.6 + H); ctx.clip();
+    for (const w of R.worms) if (w.type !== 'balloon' && w.type !== 'hotdog') drawWormEntity(w);
     ctx.restore();
-    holeLips();
-    for (const w of R.worms) if (w.type === 'jump') drawJumper(w); else if (w.type === 'balloon' || w.type === 'hotdog') drawFloater(w);
+    holeLips(); drawFront();
+    for (const w of R.worms) if (w.type === 'balloon' || w.type === 'hotdog') drawWormEntity(w);
+    for (const s of R.slurps) drawSlurp(s);
     if (!R.gulp && G.state !== 'over') {
       const blink = R.inv > 0 && Math.floor(G.t * 12) % 2 === 0;
       ctx.save(); if (blink) ctx.globalAlpha = 0.35;
-      drawBilly(B.x, B.y, billyW(R.k) * (1 + Math.sin(R.growT * 12) * R.growT * 0.25), { face: B.face, rot: B.tilt, chomp: B.chomp, fast: Math.hypot(B.vx, B.vy) > U * 50, glow: sizzling() });
+      drawBillyNow(B.x, B.y, billyW(R.k) * (1 + Math.sin(R.growT * 12) * R.growT * 0.25));
       ctx.restore();
     }
-  } else holeLips();
+  } else { holeLips(); drawFront(); }
   for (const f of G.fx) {
     ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.r); ctx.globalAlpha = 1 - f.t / f.life;
-    ctx.fillStyle = f.color; ctx.fillRect(-f.s / 2, -f.s / 2, f.s, f.s); ctx.restore();
+    ctx.fillStyle = f.color;
+    if (f.kind === 'star') { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, rr2 = i % 2 ? f.s * 0.35 : f.s; ctx.lineTo(Math.cos(a) * rr2, Math.sin(a) * rr2); } ctx.fill(); }
+    else { ctx.beginPath(); ctx.arc(0, 0, f.s * 0.55, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = 'rgba(59,36,20,0.5)'; ctx.lineWidth = 1.5; ctx.stroke(); }
+    ctx.restore();
   }
   for (const p of G.pops) {
-    const k = p.t / 1.3;
-    txt(p.s, clamp(p.x, U * 12, W - U * 12), p.y - k * U * 8, fsz(3.4) * p.size, { comic: true, fill: p.color, stroke: C.ink, lw: 6, a: 1 - Math.max(0, k - 0.65) / 0.35, sc: p.t < 0.12 ? eBack(p.t / 0.12) : 1, maxW: W * 0.6 });
+    const k = p.t / 1.3, half = Math.min(W * 0.3, p.s.length * fsz(3.4) * p.size * 0.33) + U * 2; // keep the whole word on screen
+    txt(p.s, clamp(p.x, half, W - half), p.y - k * U * 8, fsz(3.4) * p.size, { comic: true, fill: p.color, stroke: C.ink, lw: 6, a: 1 - Math.max(0, k - 0.65) / 0.35, sc: p.t < 0.15 ? eBack(p.t / 0.15) * 1.1 : 1, rot: p.rot, maxW: W * 0.6 });
   }
   ctx.restore();
   switch (G.state) {

@@ -2,13 +2,12 @@
 /* BILLY'S BIG BREKKIE — game rules. Eat worms smaller than Billy, dodge the big ones, grow, repeat.
    Everything is in screen pixels; sizes scale with U (1% of the short screen side). */
 const MAXK = 6;
-const G = { state: 'loading', t: 0, st: 0, fx: [], pops: [], say: null, shake: 0, stamp: null };
+const G = { state: 'loading', t: 0, st: 0, fx: [], pops: [], say: null, shake: 0, stamp: null, freeze: 0 };
 let R = null;                      // the current run
-const B = { x: 0, y: 0, vx: 0, vy: 0, face: 1, chomp: 0, tilt: 0 };
+const B = { x: 0, y: 0, vx: 0, vy: 0, face: 1, tilt: 0, open: 0, chew: 0, gulp: -1, belly: 0, flapPh: 0, blinkT: 2, look: { x: 1, y: 0 }, excited: false, scared: false, sq: 0 };
 const T = { x: 0, y: 0 };          // where Billy is flying to
 let GYs = 0, HOLES = [];
-const BEST = (() => { try { return +localStorage.getItem('brk_best') || 0; } catch (e) { return 0; } })();
-let best = BEST;
+let best = (() => { try { return +localStorage.getItem('brk_best') || 0; } catch (e) { return 0; } })();
 
 function onResize() {
   GYs = Math.round(H * (LAND ? 0.8 : 0.82));
@@ -20,50 +19,35 @@ function onResize() {
 function setState(s) { G.state = s; G.st = 0; }
 
 // ---------- sizes ----------
-const billyW = k => Math.min(U * (16 + 6 * k), W * 0.38, H * 0.55);
+const billyW = k => Math.min(U * (18 + 6 * k), W * 0.4, H * 0.55);
 const wormH = t => Math.min(U * (8 + 4.6 * t), H * 0.42);
 const sizzling = () => R && R.sizzle > 0;
 const edible = w => w.type === 'hotdog' || w.type === 'balloon' || (w.type !== 'lunge' && (sizzling() || w.tier < R.k));
 function billyCircles() {
-  const w = billyW(R.k), f = B.face;
-  return [{ x: B.x - f * w * 0.04, y: B.y + w * 0.02, r: w * 0.24 }, { x: B.x + f * w * 0.3, y: B.y + w * 0.04, r: w * 0.1 }];
+  const w = billyW(R.k), u = BU(w), L = (lx, ly, r) => { const p = billyLocal(B.x, B.y, w, B.face, B.tilt, lx, ly); p.r = r * u; return p; };
+  return [L(0, 6, 30), L(30, -14, 19), L(64, 2, 13)];
 }
-// hit box of a worm (rectangle)
-function wormBox(w) {
-  if (w.type === 'lunge') {
-    const L = w.len * w.up, ww = w.len * 0.3;
-    return { x: w.x - ww / 2, y: GYs - L + w.len * 0.06, w: ww, h: L };
-  }
-  if (w.type === 'balloon' || w.type === 'hotdog' || w.type === 'jump') {
-    const s = w.h * 0.72;
-    return { x: w.x - s * 0.3, y: w.y - s / 2, w: s * 0.6, h: s };
-  }
-  const vis = w.h * w.up;
-  return { x: w.x - w.h * 0.16, y: GYs - vis + w.h * 0.05, w: w.h * 0.32, h: Math.max(0, vis - w.h * 0.05) };
-}
-function hitCR(c, b) {
-  if (b.h <= 0) return false;
-  const nx = clamp(c.x, b.x, b.x + b.w), ny = clamp(c.y, b.y, b.y + b.h);
-  return (c.x - nx) ** 2 + (c.y - ny) ** 2 < c.r * c.r;
-}
+const beakPoint = () => billyLocal(B.x, B.y, billyW(R ? R.k : 3), B.face, B.tilt, 58, 2);
 
 // ---------- effects ----------
-function pop(s, x, y, color, size = 1) { G.pops.push({ s, x, y, t: 0, color: color || C.yellow, size }); }
-function burst(x, y, color, n = 10, sp = 1) {
-  for (let i = 0; i < n; i++) G.fx.push({ x, y, vx: rnd(-1, 1) * U * 40 * sp, vy: rnd(-1.4, 0.2) * U * 40 * sp, r: rnd(0, 6), vr: rnd(-8, 8), t: 0, life: rnd(0.5, 1.0), color, s: rnd(0.8, 1.8) * U });
+function pop(s, x, y, color, size = 1) { G.pops.push({ s, x, y, t: 0, color: color || C.yellow, size, rot: rnd(-0.15, 0.15) }); }
+// worm chatter: only one line on screen at a time so the jokes can be read
+function chat(s, x, y, color, size) { if (G.pops.some(p => p.chat && p.t < 1)) return; pop(s, x, y, color, size); G.pops[G.pops.length - 1].chat = true; }
+function burst(x, y, color, n = 10, sp = 1, kind = 'chunk') {
+  for (let i = 0; i < n; i++) G.fx.push({ x, y, vx: rnd(-1, 1) * U * 45 * sp, vy: rnd(-1.5, 0.3) * U * 45 * sp, r: rnd(0, 6), vr: rnd(-8, 8), t: 0, life: rnd(0.5, 1.0), color, s: rnd(0.8, 1.9) * U, kind });
 }
 function billySay(text, force) {
   if (!force && G.say && G.say.t < G.say.dur) return;
-  if (!force && R && G.t - R.lastSay < 2.6) return;
+  if (!force && R && G.t - R.lastSay < 3.5) return;
   if (R) R.lastSay = G.t;
   G.say = { text, t: 0, dur: Math.max(1.6, Voice.say(text, 'billy') || 1.6) };
 }
 
 // ---------- run setup ----------
 function newRun() {
-  R = { day: 0, k: 1, tummy: 0, need: 8, score: 0, lives: 3, combo: 1, comboT: 0, eaten: 0, inv: 1.5, gulp: null, worms: [],
-    spawnT: 0.6, lungeT: 12, sizzle: 0, lastSay: -9, growT: 0, biggest: 1, dayT: 0 };
-  B.x = W * 0.3; B.y = H * 0.4; B.vx = B.vy = 0; T.x = B.x; T.y = B.y;
+  R = { day: 0, k: 1, tummy: 0, need: 8, score: 0, shown: 0, lives: 3, combo: 1, comboT: 0, eaten: 0, inv: 1.5, gulp: null, worms: [], slurps: [],
+    spawnT: 0.5, lungeT: 12, sizzle: 0, lastSay: -9, growT: 0, biggest: 1, tummyPulse: 0 };
+  B.x = W * 0.3; B.y = H * 0.4; B.vx = B.vy = 0; T.x = B.x; T.y = B.y; B.open = 0; B.gulp = -1;
   HOLES.forEach(h => { h.busy = null; });
   G.fx = []; G.pops = []; G.stamp = { text: DAY_NAMES[0].toUpperCase() + ' BREKKIE!', t: 0, color: C.yellow };
   if (AUD.ctx) Music.setMode('happy');
@@ -71,9 +55,10 @@ function newRun() {
   setTimeout(() => { if (R && G.state === 'play') billySay('Brekkie time! Little worms only... the big ones bite!', true); }, 600);
 }
 function nextDay() {
-  R.day++; R.k = 1; R.tummy = 0; R.need = 8; R.lives = Math.min(3, R.lives + 1); R.worms = []; R.inv = 1.5; R.lungeT = 9; R.sizzle = 0;
+  R.day++; R.k = 1; R.tummy = 0; R.need = 8; R.lives = Math.min(3, R.lives + 1); R.worms = []; R.slurps = []; R.inv = 1.5; R.lungeT = 9; R.sizzle = 0;
   HOLES.forEach(h => { h.busy = null; });
   G.stamp = { text: DAY_NAMES[R.day % 7].toUpperCase() + ' BREKKIE!', t: 0, color: C.yellow };
+  if (AUD.ctx) Music.setMode('happy');
   setState('play');
 }
 
@@ -89,7 +74,10 @@ function pickTier() {
   if (Math.random() > dangerChance) return Math.max(0, R.k - 1 - (Math.random() < 0.35 ? 1 : 0));
   return Math.min(7, R.k + (Math.random() < 0.6 ? 0 : Math.random() < 0.7 ? 1 : 2));
 }
-const SPR = ['wazza', 'bazza', 'shazza', 'mohawk'];
+function baseWorm(type, tier, x) {
+  return { type, tier, x, len: wormH(tier), up: 0, t: 0, state: 'rise', shape: 'up', acc: ACC[Math.floor(Math.random() * ACC.length)], dir: Math.random() < 0.5 ? -1 : 1,
+    look: 0, lookT: rnd(0.8, 1.8), fibbed: false, wf: rnd(2.5, 4), ph: rnd(0, 6), lean: 0, mood: 'happy', cph: 0, layT: 0 };
+}
 function spawn() {
   const r = Math.random();
   const hasSnag = R.worms.some(w => w.type === 'hotdog');
@@ -97,26 +85,29 @@ function spawn() {
   if (r < 0.09 && !hasSnag && !sizzling() && R.k >= 2) return spawnFloater('hotdog');
   const type = r < 0.55 ? 'pop' : r < 0.78 ? 'crawl' : 'jump';
   const hole = freeHole(); if (!hole) return;
-  const tier = pickTier();
-  const w = { type, tier, x: hole.x, h: wormH(tier), up: 0, t: 0, state: 'rise', spr: SPR[Math.floor(Math.random() * SPR.length)], dir: Math.random() < 0.5 ? -1 : 1, look: 0, lookT: rnd(0.8, 1.8), fibbed: false, rot: 0 };
+  let tier = pickTier();
+  if (type === 'jump' && tier > R.k + 1) tier = R.k;
+  const w = baseWorm(type, tier, hole.x);
   if (type === 'jump') {
-    if (tier > R.k + 1) w.tier = R.k; w.h = wormH(w.tier);
     const g = U * 130, peak = rnd(0.3, 0.55) * GYs, vy = -Math.sqrt(2 * g * peak), tAir = 2 * -vy / g;
     const tx = clamp(hole.x + w.dir * rnd(0.25, 0.5) * W, W * 0.05, W * 0.95);
-    Object.assign(w, { y: GYs, vx: (tx - hole.x) / tAir, vy, g, state: 'air' });
+    Object.assign(w, { y: GYs, vx: (tx - hole.x) / tAir, vy, g, state: 'air', shape: 'trail', trail: [{ x: hole.x, y: GYs + w.len * 1.2 }, { x: hole.x, y: GYs }] });
     burst(hole.x, GYs, '#a96a38', 8, 0.6);
     SFX.boing();
-  } else { hole.busy = w; w.hole = hole; w.dur = type === 'pop' ? rnd(2.2, 4) : rnd(5, 8); }
+  } else { hole.busy = w; w.hole = hole; w.dur = type === 'pop' ? rnd(2.4, 4.2) : rnd(5, 8); }
   R.worms.push(w);
 }
 function spawnFloater(type) {
-  const dir = Math.random() < 0.5 ? 1 : -1, tier = Math.max(0, R.k - 1);
-  R.worms.push({ type, tier, x: dir > 0 ? -U * 10 : W + U * 10, y0: rnd(0.15, 0.45) * GYs, y: 0, vx: dir * U * rnd(9, 14), h: type === 'hotdog' ? U * 14 : wormH(Math.min(tier, 2)) + U * 2, t: 0, state: 'float', dir, spr: 'wazza_scared' });
+  const dir = Math.random() < 0.5 ? 1 : -1, tier = Math.max(0, Math.min(2, R.k - 1));
+  const w = baseWorm(type, tier, dir > 0 ? -U * 10 : W + U * 10);
+  Object.assign(w, { y0: rnd(0.15, 0.42) * GYs, y: 0, vx: dir * U * rnd(9, 14), state: 'float', shape: 'hang', up: 1, len: wormH(tier) * 0.85, col: Math.floor(Math.random() * 3) });
+  if (type === 'hotdog') w.len = U * 12;
+  R.worms.push(w);
 }
 function spawnLunge() {
   const hole = freeHole(B.x); if (!hole) return;
-  const len = Math.min(GYs * 0.78, U * 70);
-  const w = { type: 'lunge', tier: 99, x: hole.x, hole, len, up: 0, t: 0, state: 'warn', h: len };
+  const w = baseWorm('lunge', 99, hole.x);
+  Object.assign(w, { hole, len: Math.min(GYs * 0.78, U * 70), state: 'warn', danger: true, acc: 'none' });
   hole.busy = w; R.worms.push(w);
   SFX.rumble(); G.shake = Math.max(G.shake, 0.25);
   billySay(draw('b_rumble', B_WORDS.rumble));
@@ -125,24 +116,31 @@ function spawnLunge() {
 // ---------- eating & getting eaten ----------
 function eat(w) {
   w.dead = true; if (w.hole && w.hole.busy === w) w.hole.busy = null;
-  const box = wormBox(w), cx = box.x + box.w / 2, cy = box.y + Math.min(box.h, w.h) * 0.3;
+  const bp = beakPoint();
   R.combo = R.comboT > 0 ? Math.min(9, R.combo + 1) : 1; R.comboT = 1.8;
-  B.chomp = 0.25; R.eaten++;
+  R.eaten++; B.open = 0; B.chew = 0.4; B.sq = 1; R.tummyPulse = 0.4;
+  G.freeze = 0.06 + Math.min(R.combo, 5) * 0.01; G.shake = Math.max(G.shake, 0.18 + R.combo * 0.03);
+  SFX.crunch(R.combo);
+  burst(bp.x, bp.y, '#f7a3c4', 10, 0.9); burst(bp.x, bp.y, '#ffffff', 6, 1.1, 'star');
+  pop(R.combo > 2 ? 'CHOMP x' + R.combo + '!' : 'CHOMP!', bp.x, bp.y - U * 6, R.combo > 2 ? '#ffb13b' : '#fff', 1.25 + Math.min(R.combo, 6) * 0.06);
   if (w.type === 'hotdog') {
-    R.sizzle = 6.5; G.stamp = { text: 'SAUSAGE SIZZLE!', t: 0, color: '#ff8a3c' };
-    billySay(draw('b_sizzle', B_WORDS.sizzle), true); SFX.perfect(); burst(cx, cy, '#c0502a', 14);
+    R.sizzle = 6.5; G.stamp = { text: 'SAUSAGE SIZZLE!', t: 0, color: '#ff8a3c' }; if (AUD.ctx) Music.setMode('sizzle');
+    billySay(draw('b_sizzle', B_WORDS.sizzle), true); SFX.perfect(); burst(bp.x, bp.y, '#c0502a', 14);
+    B.gulp = 0;
     return;
   }
+  // the worm gets slurped in like spaghetti
+  w.mood = 'dead';
+  R.slurps.push({ w, pts: w.pts.map(p => ({ ...p })), t: 0 });
+  setTimeout(() => SFX.slurp(), 40);
   let pts = (w.tier + 1) * 10 * R.combo * (sizzling() ? 2 : 1);
   if (w.type === 'balloon') { pts += 300; billySay(draw('b_balloon', B_WORDS.balloon)); }
   R.score += pts;
-  pop('+' + pts + (R.combo > 1 ? '  x' + R.combo : ''), cx, cy - U * 4, R.combo > 2 ? '#ffb13b' : C.yellow, R.combo > 2 ? 1.2 : 1);
-  if (Math.random() < 0.5) pop(draw('b_scream', B_WORDS.scream), cx, cy - U * 10, '#ffc2d8', 0.75);
-  burst(cx, cy, '#f7b6cf', 9); burst(cx, cy, '#ffffff', 4);
-  SFX.chomp();
-  if (Math.random() < 0.45) billySay(draw('b_yum', B_WORDS.yum));
+  pop('+' + pts, bp.x + B.face * U * 6, bp.y + U * 3, R.combo > 2 ? '#ffb13b' : C.yellow, 0.95);
+  if (Math.random() < 0.5) chat(draw('b_scream', B_WORDS.scream), w.head.x, w.head.y - U * 8, '#ffc2d8', 0.7);
+  if (Math.random() < 0.3) billySay(draw('b_yum', B_WORDS.yum));
   R.tummy += w.type === 'balloon' ? 3 : w.tier + 1;
-  if (R.tummy >= R.need) grow();
+  if (R.tummy >= R.need && !(R.growWait > 0)) R.growWait = 0.45; // grow in game time, just after the gulp lands
 }
 function grow() {
   if (R.k >= MAXK) { // full size and full tummy: brekkie's done for today
@@ -152,69 +150,84 @@ function grow() {
   }
   R.k++; R.biggest = Math.max(R.biggest, R.k); R.tummy = 0; R.need = 6 + R.k * 3; R.growT = 0.9;
   G.stamp = { text: R.k === MAXK ? 'MAXIMUM BILLY!' : 'BIGGER BILLY!', t: 0, color: C.green };
+  burst(B.x, B.y, C.yellow, 18, 1.3, 'star');
   SFX.perfect(); billySay(draw('b_grow', B_WORDS.grow), true);
 }
 function gulped(w) {
   R.lives--; R.combo = 1; R.comboT = 0;
-  const box = wormBox(w);
-  R.gulp = { t: 0, w, x: w.x, y: box.y + U * 4 };
+  R.gulp = { t: 0, w, x: w.head.x, y: w.head.y };
   w.state = 'chew'; w.t = 0;
-  SFX.gulp(); G.shake = 0.6;
-  pop('GULP!', w.x, box.y - U * 6, '#ff7fa6', 1.6);
+  SFX.gulp(); G.shake = 0.7; G.freeze = 0.12;
+  burst(w.head.x, w.head.y, '#ffd83a', 16, 1.2);
+  pop('GULP!', w.head.x, w.head.y - U * 8, '#ff7fa6', 1.7);
   setTimeout(() => { if (R && R.gulp) billySay(draw('b_gulped', B_WORDS.gulped), true); }, 350);
 }
 
 // ---------- update ----------
+function wormMood(w) {
+  if (w.state === 'chew') return 'chew';
+  if (w.dead) return 'dead';
+  if (!edible(w)) return 'angry';
+  const near = Math.hypot(B.x - w.x, B.y - (w.head ? w.head.y : GYs)) < billyW(R.k) * 1.6;
+  return near || sizzling() || w.state === 'hide' ? 'scared' : 'happy';
+}
 function updateWorm(w, dt) {
   w.t += dt;
-  const near = Math.abs(B.x - w.x) < billyW(R.k) * 1.2 && B.y < GYs;
+  const bw = billyW(R.k), near = Math.abs(B.x - w.x) < bw * 1.2 && B.y < GYs;
+  w.danger = !edible(w);
+  w.mood = wormMood(w);
+  w.lean = w.danger ? clamp((B.x - w.x) / (W * 0.25), -1, 1) * 0.7 : w.mood === 'scared' ? -Math.sign(B.x - w.x) * 0.4 : Math.sin(G.t * 0.8 + w.ph) * 0.2;
   switch (w.type) {
     case 'pop': case 'crawl':
-      if (w.state === 'rise') { w.up = Math.min(1, w.up + dt / 0.35); if (w.up >= 1) { w.state = 'idle'; w.t = 0; } }
+      if (w.state === 'rise') { w.up = Math.min(1, w.up + dt / 0.35); if (w.up >= 1) { w.state = 'idle'; w.t = 0; if (w.type === 'crawl') w.shape = 'crawl'; } }
       else if (w.state === 'idle') {
         if (w.type === 'crawl') {
-          const ed = edible(w), sp = U * (ed ? 9 : 7) * (1 + R.day * 0.1);
-          if (!ed) w.dir = Math.sign(B.x - w.x) || 1;               // big ones stalk Billy
-          else if (near) w.dir = Math.sign(w.x - B.x) || 1;          // little ones run away
-          w.x += w.dir * sp * dt * (ed && near ? 1.8 : 1);
-          if (w.hole && Math.abs(w.x - w.hole.x) > U * 6) { if (w.hole.busy === w) w.hole.busy = null; w.hole = null; }
-          if (w.x < -U * 15 || w.x > W + U * 15) w.dead = true;
+          w.layT = Math.min(1, w.layT + dt / 0.35);
+          const ed = !w.danger, sp = U * (ed ? 10 : 7.5) * (1 + R.day * 0.1);
+          if (!ed) w.dir = Math.sign(B.x - w.x) || w.dir;            // big ones stalk Billy
+          else if (near) w.dir = Math.sign(w.x - B.x) || w.dir;       // little ones run away
+          const fast = ed && near ? 1.8 : 1;
+          w.cph += dt * 7 * fast; w.x += w.dir * sp * dt * fast * (0.6 + 0.4 * Math.max(0, Math.sin(w.cph)));
+          if (w.hole && Math.abs(w.x - w.hole.x) > w.len * 0.6) { if (w.hole.busy === w) w.hole.busy = null; w.hole = null; }
+          if (w.x < -w.len || w.x > W + w.len) w.dead = true;
         }
         // Rule Number One: little worms look up, and dive if they spot Billy overhead
         w.lookT -= dt;
         if (w.lookT <= 0) { w.look = w.look ? 0 : 1; w.lookT = w.look ? 0.8 : rnd(1.0, 2.2); }
-        if (edible(w) && !sizzling() && w.look && near && B.y < GYs - wormH(w.tier) && w.type === 'pop') {
-          w.state = 'hide'; w.t = 0; pop(draw('b_lookup', B_WORDS.lookup), w.x, GYs - w.h - U * 4, '#bfe6ff', 0.8); SFX.rise();
-        } else if (edible(w) && !w.fibbed && near && Math.random() < dt * 1.2) {
-          w.fibbed = true; pop(draw('b_fib', B_WORDS.fib), w.x, GYs - w.h - U * 6, '#fff', 0.7);
+        if (!w.danger && !sizzling() && w.look && near && B.y < GYs - w.len && w.type === 'pop') {
+          w.state = 'hide'; w.t = 0; chat(draw('b_lookup', B_WORDS.lookup), w.x, GYs - w.len - U * 6, '#bfe6ff', 0.8); SFX.rise();
+        } else if (!w.danger && !w.fibbed && near && Math.random() < dt * 1.2) {
+          w.fibbed = true; chat(draw('b_fib', B_WORDS.fib), w.x, GYs - w.len - U * 8, '#fff', 0.7);
         }
-        if (!edible(w)) w.rot = clamp((B.x - w.x) / W, -0.25, 0.25);
         if (w.t > w.dur && w.type === 'pop') { w.state = 'sink'; w.t = 0; }
         if (w.t > w.dur && w.type === 'crawl') {
           const h = HOLES.find(h => !h.busy && Math.abs(h.x - w.x) < U * 5);
-          if (h) { w.x = h.x; w.hole = h; h.busy = w; w.state = 'sink'; w.t = 0; }
+          if (h) { w.x = h.x; w.hole = h; h.busy = w; w.state = 'sink'; w.t = 0; w.shape = 'up'; }
         }
       } else if (w.state === 'hide' || w.state === 'sink') {
         w.up = Math.max(0, w.up - dt / (w.state === 'hide' ? 0.14 : 0.3));
         if (w.up <= 0) { w.dead = true; if (w.hole && w.hole.busy === w) w.hole.busy = null; }
-      } else if (w.state === 'chew' && w.t > 1.5) { w.state = 'sink'; w.t = 0; }
+      } else if (w.state === 'chew' && w.t > 1.5) { w.state = 'sink'; w.t = 0; w.shape = 'up'; w.up = 1; }
       break;
     case 'jump':
-      w.vy += w.g * dt; w.x += w.vx * dt; w.y += w.vy * dt; w.rot = Math.atan2(w.vy, w.vx) * 0.5 * Math.sign(w.vx || 1);
-      if (w.state === 'chew') { w.vy = Math.min(w.vy, 0); }
-      if (w.y > GYs && w.vy > 0) { w.dead = true; burst(w.x, GYs, '#a96a38', 8, 0.6); }
+      w.vy += w.g * dt; w.x += w.vx * dt; w.y += w.vy * dt;
+      w.trail.push({ x: w.x, y: w.y }); if (w.trail.length > 90) w.trail.shift();
+      if (w.y > GYs + w.len * 1.1 && w.vy > 0) w.dead = true;
+      if (w.y > GYs && w.vy > 0 && !w.splashed) { w.splashed = true; burst(w.x, GYs, '#a96a38', 8, 0.6); }
       break;
     case 'balloon': case 'hotdog':
       w.x += w.vx * dt; w.y = w.y0 + Math.sin(w.t * 2.2) * U * 3;
-      if (w.x < -U * 20 || w.x > W + U * 20) w.dead = true;
+      if (w.x < -U * 25 || w.x > W + U * 25) w.dead = true;
       break;
     case 'lunge':
-      if (w.state === 'warn') { w.hole.shake = 1; if (Math.random() < dt * 25) burst(w.x + rnd(-1, 1) * U * 4, GYs, '#a96a38', 1, 0.5); if (w.t > Math.max(0.75, 1.15 - R.day * 0.06)) { w.state = 'up'; w.t = 0; SFX.bad(); G.shake = 0.4; burst(w.x, GYs, '#a96a38', 16, 1.2); } }
+      if (w.state === 'warn') { w.hole.shake = 1; if (Math.random() < dt * 25) burst(w.x + rnd(-1, 1) * U * 4, GYs, '#a96a38', 1, 0.5); if (w.t > Math.max(0.75, 1.15 - R.day * 0.06)) { w.state = 'up'; w.t = 0; SFX.bad(); SFX.whoosh(); G.shake = 0.45; burst(w.x, GYs, '#a96a38', 18, 1.3); } }
       else if (w.state === 'up') { w.up = eOut(w.t / 0.22); if (w.t > 0.22) { w.state = 'hold'; w.t = 0; } }
-      else if (w.state === 'hold' || w.state === 'chew') { w.up = 1; if (w.t > (w.state === 'chew' ? 1.5 : 0.8)) { w.state = 'down'; w.t = 0; } }
+      else if (w.state === 'hold' || w.state === 'chew') { w.up = 1; w.lean = clamp((B.x - w.x) / (w.len * 0.8), -1, 1) * 1.1; if (w.t > (w.state === 'chew' ? 1.5 : 0.8)) { w.state = 'down'; w.t = 0; } }
       else if (w.state === 'down') { w.up = 1 - eOut(w.t / 0.4); if (w.t > 0.4) { w.dead = true; w.hole.busy = null; w.hole.shake = 0; } }
       break;
   }
+  if (w.type !== 'hotdog') wormGeom(w);
+  else w.head = { x: w.x, y: w.y };
 }
 function updateBilly(dt) {
   const w = billyW(R.k), vmax = U * (115 - R.k * 7);
@@ -223,7 +236,7 @@ function updateBilly(dt) {
     const ky = (KEYS.has('ArrowDown') || KEYS.has('s') ? 1 : 0) - (KEYS.has('ArrowUp') || KEYS.has('w') ? 1 : 0);
     if (kx || ky) { T.x = B.x + kx * U * 30; T.y = B.y + ky * U * 30; }
   }
-  const minX = w * 0.4, maxX = W - w * 0.4, minY = Math.max(U * 14, w * 0.3), maxY = GYs - w * 0.22;
+  const minX = w * 0.45, maxX = W - w * 0.45, minY = Math.max(U * 14, w * 0.35), maxY = GYs - w * 0.3;
   T.x = clamp(T.x, minX, maxX); T.y = clamp(T.y, minY, maxY);
   let dvx = (T.x - B.x) * 7, dvy = (T.y - B.y) * 7;
   const m = Math.hypot(dvx, dvy); if (m > vmax) { dvx *= vmax / m; dvy *= vmax / m; }
@@ -232,9 +245,30 @@ function updateBilly(dt) {
   B.x = clamp(B.x + B.vx * dt, minX, maxX); B.y = clamp(B.y + B.vy * dt, minY, maxY);
   if (Math.abs(B.vx) > U * 4) B.face = Math.sign(B.vx);
   B.tilt = lerp(B.tilt, clamp(B.vy / vmax, -1, 1) * 0.35 * B.face, Math.min(1, dt * 8));
-  B.chomp = Math.max(0, B.chomp - dt);
+}
+function updateBillyFace(dt) {
+  const speed = Math.hypot(B.vx, B.vy);
+  B.flapPh += dt * (10 + speed / U * 0.12);
+  B.blinkT -= dt; if (B.blinkT < -0.12) B.blinkT = rnd(2, 4.5);
+  B.chew = Math.max(0, B.chew - dt); B.sq = Math.max(0, B.sq - dt * 4);
+  if (B.gulp >= 0) { B.gulp += dt / 0.45; if (B.gulp > 1) { B.gulp = -1; B.belly = 1; } }
+  B.belly = Math.max(0, B.belly - dt * 1.5);
+  if (!R || G.state !== 'play') { B.open = lerp(B.open, 0, Math.min(1, dt * 10)); return; }
+  // look at (and open up for) the nearest snack; widen eyes if something big is close
+  const bp = beakPoint(), bw = billyW(R.k);
+  let tgt = null, td = 1e9, danger = 1e9;
+  for (const w of R.worms) {
+    if (!w.head || w.dead || w.state === 'hide') continue;
+    const d = Math.hypot(w.head.x - bp.x, w.head.y - bp.y);
+    if (edible(w)) { if (d < td) { td = d; tgt = w.head; } } else if (w.type !== 'lunge' || w.state !== 'warn') danger = Math.min(danger, d);
+  }
+  const want = B.chew > 0 ? Math.abs(Math.sin(B.chew * 25)) * 0.35 : tgt ? clamp(1.5 - td / (bw * 0.9), 0, 1) : 0;
+  B.open = lerp(B.open, want, Math.min(1, dt * 14));
+  B.excited = B.open > 0.35; B.scared = danger < bw * 0.9;
+  if (tgt) B.look = { x: (tgt.x - B.x) * B.face, y: tgt.y - B.y }; else B.look = { x: 1, y: B.vy / (U * 100) };
 }
 function update(dt) {
+  if (G.freeze > 0) { G.freeze -= dt; return; } // hit-stop: freeze the world for a split second on a chomp
   G.t += dt; G.st += dt;
   if (G.stamp) { G.stamp.t += dt; if (G.stamp.t > 2) G.stamp = null; }
   for (const f of G.fx) { f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += U * 120 * dt; f.r += f.vr * dt; }
@@ -244,23 +278,31 @@ function update(dt) {
   if (G.say) { G.say.t += dt; if (G.say.t > G.say.dur + 0.5) G.say = null; }
   G.shake = Math.max(0, G.shake - dt * 2.5);
   for (const h of HOLES) if (!(h.busy && h.busy.type === 'lunge' && h.busy.state === 'warn')) h.shake = 0;
+  updateBillyFace(dt);
   if (G.state === 'title') { // Billy flies about on his own
-    B.x = W * 0.5 + Math.sin(G.t * 0.7) * W * 0.25; B.y = H * 0.58 + Math.sin(G.t * 1.3) * H * 0.05; B.face = Math.cos(G.t * 0.7) > 0 ? 1 : -1;
+    const px = B.x;
+    B.x = W * 0.5 + Math.sin(G.t * 0.7) * W * 0.25; B.y = H * 0.56 + Math.sin(G.t * 1.3) * H * 0.05; B.face = B.x > px ? 1 : -1;
+    B.open = Math.max(0, Math.sin(G.t * 1.7)) * 0.8; B.excited = B.open > 0.4;
     return;
   }
   if (G.state !== 'play' || !R) return;
 
   R.comboT = Math.max(0, R.comboT - dt);
   R.inv = Math.max(0, R.inv - dt);
-  R.sizzle = Math.max(0, R.sizzle - dt);
+  if (R.sizzle > 0) { R.sizzle -= dt; if (R.sizzle <= 0 && AUD.ctx) Music.setMode('happy'); }
   R.growT = Math.max(0, R.growT - dt);
+  R.tummyPulse = Math.max(0, R.tummyPulse - dt);
+  if (R.growWait > 0 && (R.growWait -= dt) <= 0 && R.tummy >= R.need) grow();
+  R.shown += (R.score - R.shown) * Math.min(1, dt * 10); if (Math.abs(R.score - R.shown) < 1) R.shown = R.score;
+  for (const s of R.slurps) { s.t += dt; if (s.t > 0.3 && !s.done) { s.done = true; B.gulp = 0; SFX.gulp2(); } }
+  R.slurps = R.slurps.filter(s => s.t < 0.32);
   if (R.gulp) {
     R.gulp.t += dt;
     if (R.gulp.t > 1.4) {
       if (R.lives <= 0) { finishRun(); return; }
       B.x = R.gulp.x; B.y = Math.max(U * 15, R.gulp.y - U * 6); B.vx = rnd(-1, 1) * U * 30; B.vy = -U * 60; T.x = B.x; T.y = B.y - U * 15;
       pop('PTOOEY!', R.gulp.x, R.gulp.y - U * 4, '#ff9ec0', 1.5); SFX.boing();
-      pop(draw('b_spat', B_WORDS.spat), R.gulp.x, R.gulp.y - U * 13, '#fff', 0.8);
+      chat(draw('b_spat', B_WORDS.spat), R.gulp.x, R.gulp.y - U * 13, '#fff', 0.8);
       R.gulp = null; R.inv = 2.2;
     }
   } else updateBilly(dt);
@@ -276,13 +318,25 @@ function update(dt) {
     const cs = billyCircles();
     for (const w of R.worms) {
       if (w.dead || w.state === 'chew' || w.state === 'hide' || (w.type === 'lunge' && w.state === 'warn')) continue;
-      const box = wormBox(w);
-      if (!cs.some(c => hitCR(c, box))) continue;
+      if (!touches(cs, w)) continue;
       if (edible(w)) eat(w);
       else if (R.inv <= 0) { gulped(w); break; }
     }
   }
   R.worms = R.worms.filter(w => !w.dead);
+}
+// does Billy touch this worm? (worm = chain of circles along its spine + its head)
+function touches(cs, w) {
+  if (w.type === 'hotdog') return cs.some(c => Math.hypot(c.x - w.x, c.y - w.y) < c.r + w.len * 0.5);
+  const hr = w.R * 1.25;
+  for (const c of cs) {
+    if (w.head.y < GYs + w.R && Math.hypot(c.x - w.head.x, c.y - w.head.y) < c.r + hr * 0.9) return true;
+    for (let i = 2; i < WN; i += 2) {
+      const p = w.pts[i]; if (p.y > GYs + w.R * 0.3) continue;
+      if (Math.hypot(c.x - p.x, c.y - p.y) < c.r + radAt(w, i) * 0.85) return true;
+    }
+  }
+  return false;
 }
 function finishRun() {
   R.gulp = null; R.overLine = draw('b_over', B_WORDS.over);
